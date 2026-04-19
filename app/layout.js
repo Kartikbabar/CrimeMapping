@@ -1,36 +1,19 @@
-import { Inter } from 'next/font/google';
+// app/layout.js
 import './globals.css';
-import { AuthProvider } from '../context/AuthContext';
-import Navbar from '../components/layout/Navbar';
-import Footer from '../components/layout/Footer';
-import { Toaster } from 'react-hot-toast';
-
-const inter = Inter({ subsets: ['latin'] });
+import { AppProviders } from '@/context/AuthContext';
 
 export const metadata = {
-  title: 'SurakshaMap - Crime Mapping System',
-  description: 'Crime awareness and management system for Maharashtra',
+  title: 'Crime Reporting System',
+  description: 'Citizen crime reporting platform',
 };
 
 export default function RootLayout({ children }) {
   return (
     <html lang="en">
-      <body className={inter.className}>
-        <AuthProvider>
-          <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-            <Navbar />
-            <main style={{ flex: 1 }}>
-              {children}
-            </main>
-            <Footer />
-          </div>
-          <Toaster 
-            position="top-right"
-            toastOptions={{
-              duration: 4000,
-            }}
-          />
-        </AuthProvider>
+      <body className="antialiased">
+        <AppProviders>
+          {children}
+        </AppProviders>
       </body>
     </html>
   );

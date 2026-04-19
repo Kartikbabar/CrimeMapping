@@ -259,7 +259,7 @@ I'm here to help you with legal information about Maharashtra police procedures 
       content: message,
       timestamp: new Date()
     };
-    
+
     setMessages(prev => [...prev, userMessage]);
     setInputMessage('');
     setIsLoading(true);
@@ -272,7 +272,7 @@ I'm here to help you with legal information about Maharashtra police procedures 
         content: response,
         timestamp: new Date()
       };
-      
+
       setMessages(prev => [...prev, botMessage]);
       setIsLoading(false);
     }, 1000);
@@ -280,9 +280,9 @@ I'm here to help you with legal information about Maharashtra police procedures 
 
   const generateLegalResponse = (message) => {
     const lowerMessage = message.toLowerCase();
-    
+
     // Find matching prompt
-    const matchedPrompt = legalPrompts.find(prompt => 
+    const matchedPrompt = legalPrompts.find(prompt =>
       lowerMessage.includes(prompt.question.toLowerCase().split('?')[0].toLowerCase())
     );
 
@@ -409,186 +409,124 @@ While I can provide general legal information about police procedures and citize
   };
 
   return (
-    <div className="dashboard-card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <div>
-          <h2 style={{ fontSize: '1.5rem', fontWeight: '600', marginBottom: '0.5rem' }}>Legal Advisor</h2>
-          <p style={{ color: '#6b7280' }}>AI-powered legal guidance for Maharashtra citizens</p>
+    <div className="legal-advisor-hud">
+      <div className="hud-header">
+        <div className="header-info">
+          <h2>NyayaMitra <span className="neon">AI</span></h2>
+          <p>Autonomous Legal Intelligence System</p>
         </div>
-        <div style={{ 
-          padding: '0.5rem 1rem', 
-          backgroundColor: '#f0f9ff', 
-          color: '#0369a1',
-          borderRadius: '0.5rem',
-          fontSize: '0.875rem',
-          fontWeight: '500',
-          border: '1px solid #bae6fd'
-        }}>
-          🤖 AI Assistant
+        <div className="system-status">
+          <span className="pulse-dot"></span>
+          ENCRYPTED LINK ACTIVE
         </div>
       </div>
 
-      {/* Chat Container */}
-      <div style={{ 
-        height: '450px', 
-        width: '950px',
-        border: '1px solid #e5e7eb', 
-        borderRadius: '0.75rem',
-        backgroundColor: '#fafafa',
-        display: 'flex',
-        flexDirection: 'column'
-      }}>
-        {/* Messages Area */}
-        <div style={{ 
-          flex: 1, 
-          padding: '1rem', 
-          overflowY: 'auto',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '1rem'
-        }}>
+      <div className="chat-container">
+        <div className="messages-area">
           {messages.map((message, index) => (
-            <div
-              key={index}
-              style={{
-                display: 'flex',
-                justifyContent: message.type === 'user' ? 'flex-end' : 'flex-start',
-                marginBottom: '0.5rem'
-              }}
-            >
-              <div
-                style={{
-                  maxWidth: '80%',
-                  padding: '0.75rem 1rem',
-                  borderRadius: '1rem',
-                  backgroundColor: message.type === 'user' ? '#3b82f6' : 'white',
-                  color: message.type === 'user' ? 'white' : '#1f2937',
-                  border: message.type === 'bot' ? '1px solid #e5e7eb' : 'none',
-                  boxShadow: message.type === 'bot' ? '0 1px 3px rgba(0,0,0,0.1)' : 'none',
-                  whiteSpace: 'pre-line'
-                }}
-              >
+            <div key={index} className={`message-row ${message.type}`}>
+              <div className={`message-bubble ${message.type}`}>
                 <div dangerouslySetInnerHTML={{ __html: message.content.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>') }} />
-                <div style={{ 
-                  fontSize: '0.75rem', 
-                  color: message.type === 'user' ? 'rgba(255,255,255,0.7)' : '#6b7280',
-                  marginTop: '0.5rem',
-                  textAlign: 'right'
-                }}>
-                  {message.timestamp.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}
-                </div>
+                <span className="timestamp">
+                  {message.timestamp.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </span>
               </div>
             </div>
           ))}
-          
           {isLoading && (
-            <div style={{ display: 'flex', justifyContent: 'flex-start' }}>
-              <div style={{
-                padding: '0.75rem 1rem',
-                borderRadius: '1rem',
-                backgroundColor: 'white',
-                border: '1px solid #e5e7eb',
-                color: '#6b7280',
-                fontStyle: 'italic'
-              }}>
-                🤔 Researching legal information...
+            <div className="message-row bot">
+              <div className="message-bubble bot loading">
+                Searching Maharashtra Legal Database...
               </div>
             </div>
           )}
           <div ref={messagesEndRef} />
         </div>
 
-        {/* Quick Actions */}
-        <div style={{ 
-          padding: '1rem', 
-          borderTop: '1px solid #e5e7eb',
-          backgroundColor: 'white',
-          borderBottomLeftRadius: '0.75rem',
-          borderBottomRightRadius: '0.75rem'
-        }}>
-          <div style={{ 
-            display: 'flex', 
-            flexWrap: 'wrap', 
-            gap: '0.5rem',
-            marginBottom: '1rem'
-          }}>
-            {quickActions.map((action, index) => (
-              <button
-                key={index}
-                onClick={() => handleQuickAction(action)}
-                style={{
-                  padding: '0.5rem 1rem',
-                  backgroundColor: '#f8fafc',
-                  color: '#374151',
-                  border: '1px solid #e5e7eb',
-                  borderRadius: '1rem',
-                  fontSize: '0.875rem',
-                  cursor: 'pointer',
-                  transition: 'all 0.2s'
-                }}
-                onMouseEnter={(e) => {
-                  e.target.style.backgroundColor = '#f1f5f9';
-                  e.target.style.borderColor = '#cbd5e1';
-                }}
-                onMouseLeave={(e) => {
-                  e.target.style.backgroundColor = '#f8fafc';
-                  e.target.style.borderColor = '#e5e7eb';
-                }}
-              >
-                {action}
-              </button>
-            ))}
-          </div>
-
-          {/* Input Area */}
-          <div style={{ display: 'flex', gap: '0.5rem' }}>
-            <input
-              type="text"
-              value={inputMessage}
-              onChange={(e) => setInputMessage(e.target.value)}
-              onKeyPress={handleKeyPress}
-              placeholder="Ask any legal question about police procedures, rights, or laws..."
-              style={{
-                flex: 1,
-                padding: '0.75rem 1rem',
-                border: '1px solid #d1d5db',
-                borderRadius: '0.75rem',
-                fontSize: '0.875rem',
-                outline: 'none'
-              }}
-              disabled={isLoading}
-            />
-            <button
-              onClick={() => handleSendMessage()}
-              disabled={isLoading || !inputMessage.trim()}
-              style={{
-                padding: '0.75rem 1.5rem',
-                backgroundColor: isLoading ? '#9ca3af' : '#3b82f6',
-                color: 'white',
-                border: 'none',
-                borderRadius: '0.75rem',
-                cursor: isLoading ? 'not-allowed' : 'pointer',
-                fontWeight: '500'
-              }}
-            >
-              {isLoading ? '...' : 'Send'}
+        <div className="quick-actions">
+          {quickActions.map((action, index) => (
+            <button key={index} onClick={() => handleQuickAction(action)} className="action-tag">
+              {action}
             </button>
-          </div>
+          ))}
+        </div>
+
+        <div className="input-area">
+          <input
+            value={inputMessage}
+            onChange={(e) => setInputMessage(e.target.value)}
+            onKeyPress={handleKeyPress}
+            placeholder="Initialize query (e.g. 'FIR process', 'Arrest rights')..."
+            disabled={isLoading}
+          />
+          <button onClick={() => handleSendMessage()} disabled={isLoading || !inputMessage.trim()} className="send-btn">
+            {isLoading ? '...' : 'ANALYSIS'}
+          </button>
         </div>
       </div>
 
-      {/* Legal Disclaimer */}
-      <div style={{ 
-        marginTop: '1rem',
-        padding: '1rem',
-        backgroundColor: '#fffbeb',
-        border: '1px solid #fcd34d',
-        borderRadius: '0.5rem',
-        fontSize: '0.875rem',
-        color: '#92400e'
-      }}>
-        <strong>⚠️ Legal Disclaimer:</strong> This AI assistant provides general legal information only and does not constitute legal advice. For specific legal situations, please consult a qualified lawyer. In emergencies, contact police (100) or legal aid (1516) immediately.
-      </div>
+      <style jsx>{`
+        .legal-advisor-hud {
+          background: transparent;
+          border: none;
+          padding: 0;
+          color: white;
+        }
+        .hud-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          margin-bottom: 2rem;
+          border-bottom: 1px solid rgba(255,255,255,0.05);
+          padding-bottom: 1rem;
+        }
+        .header-info h2 { margin: 0; font-size: 1.5rem; letter-spacing: 2px; }
+        .neon { color: #6366f1; text-shadow: 0 0 10px rgba(99, 102, 241, 0.5); }
+        .header-info p { margin: 0; font-size: 0.75rem; color: #94a3b8; font-weight: 700; letter-spacing: 1px; }
+        
+        .system-status { font-size: 0.7rem; font-weight: 800; color: #10b981; display: flex; align-items: center; gap: 0.5rem; }
+        .pulse-dot { width: 8px; height: 8px; background: #10b981; border-radius: 50%; box-shadow: 0 0 10px #10b981; animation: pulse 2s infinite; }
+        @keyframes pulse { 0% { opacity: 0.4; } 50% { opacity: 1; } 100% { opacity: 0.4; } }
+
+        .chat-container { display: flex; flex-direction: column; gap: 1.5rem; }
+        .messages-area { height: 400px; overflow-y: auto; padding-right: 1rem; display: flex; flex-direction: column; gap: 1.5rem; }
+        
+        .message-row { display: flex; width: 100%; }
+        .message-row.user { justify-content: flex-end; }
+        .message-row.bot { justify-content: flex-start; }
+
+        .message-bubble {
+          max-width: 85%;
+          padding: 1.25rem;
+          border-radius: 1rem;
+          font-size: 0.95rem;
+          line-height: 1.6;
+          position: relative;
+        }
+        .message-bubble.user { background: #3b82f6; color: white; border-bottom-right-radius: 0.2rem; }
+        .message-bubble.bot { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1); border-bottom-left-radius: 0.2rem; white-space: pre-line; }
+        .message-bubble.loading { font-style: italic; color: #6366f1; }
+
+        .timestamp { display: block; font-size: 0.65rem; margin-top: 0.75rem; color: rgba(255,255,255,0.4); text-align: right; }
+
+        .quick-actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+        .action-tag {
+          background: rgba(99, 102, 241, 0.1);
+          border: 1px solid rgba(99, 102, 241, 0.2);
+          color: #818cf8;
+          padding: 0.5rem 1rem;
+          border-radius: 2rem;
+          font-size: 0.75rem;
+          font-weight: 700;
+          cursor: pointer;
+          transition: all 0.2s;
+        }
+        .action-tag:hover { background: rgba(99, 102, 241, 0.2); transform: scale(1.05); }
+
+        .input-area { display: flex; gap: 1rem; background: rgba(0,0,0,0.3); padding: 0.5rem; border-radius: 1rem; border: 1px solid rgba(255,255,255,0.1); }
+        .input-area input { flex: 1; background: transparent; border: none; padding: 0.75rem; color: white; outline: none; font-size: 0.95rem; }
+        .send-btn { background: #6366f1; color: white; padding: 0.75rem 1.5rem; border: none; border-radius: 0.75rem; font-weight: 800; letter-spacing: 1px; cursor: pointer; }
+      `}</style>
     </div>
   );
 }

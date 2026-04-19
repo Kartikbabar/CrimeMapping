@@ -1,0 +1,169 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+model Citizen {
+  id        String   @id
+  email     String   @unique
+  fullName  String
+  password  String
+  phone     String?
+  aadhar    String?
+  district  String   @default("Mumbai")
+  role      String   @default("citizen")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Police {
+  id                 String   @id
+  email              String   @unique
+  fullName           String
+  name               String?
+  password           String
+  badgeNumber        String   @unique
+  stationId          String
+  district           String
+  policeStation      String?
+  rank               String
+  role               String   @default("police")
+  status             String   @default("Available")
+  specialization     String[]
+  performance        Json?
+  pastAchievements   String[] @default([])
+  disciplinaryRecord Json[]   @default([])
+  rating             Float?   @default(0.0)
+  isSeeded           Boolean  @default(false)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model Fir {
+  id                      String    @id @default(uuid())
+  firNumber               String    @unique
+  type                    String
+  location                String
+  district                String
+  policeStation           String
+  status                  String    @default("Pending")
+  priority                String    @default("Low")
+  description             String
+  registeredByOfficerId   String?
+  registeredByOfficerName String?
+  victimName              String?
+  victimPhone             String?
+  victimAadhar            String?
+  accusedName             String?
+  incidentDate            DateTime?
+  coordinatesLat          Float?
+  coordinatesLng          Float?
+  moTags                  String[]  @default([])
+  isSeeded                Boolean   @default(false)
+  isShared                Boolean   @default(false)
+  sharedWith              String[]
+  nexusStatus             String?
+  broadcastSeverity       String?
+  broadcastAt             DateTime?
+  evidenceUrl             String?
+  evidenceName            String?
+  evidenceType            String?
+  sourceComplaintId       String?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+  updates                 Json[]    @default([])
+  caseTimeline            Json[]    @default([])
+  evidenceVault           Json[]    @default([])
+  nexusChat               Json[]    @default([])
+  requestedAssets         Json[]    @default([])
+  specialistRequests      Json[]    @default([])
+}
+
+model Patrol {
+  id          String   @id @default(uuid())
+  name        String
+  area        String
+  district    String
+  distance    String?
+  vehicle     String?
+  status      String   @default("Active")
+  priority    String   @default("Medium")
+  isSeeded    Boolean  @default(false)
+  officers    Json[]   @default([])
+  checkpoints Json[]   @default([])
+  incidents   Json[]   @default([])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Bolo {
+  id            String    @id @default(uuid())
+  status        String    @default("Active")
+  interceptedBy String?
+  officer       String?
+  interceptedAt DateTime?
+  boloData      Json?
+  createdAt     DateTime  @default(now())
+}
+
+model MutualAidRequest {
+  id               String   @id @default(uuid())
+  targetStation    String
+  caseId           String
+  requesterStation String
+  status           String   @default("Pending")
+  timestamp        DateTime @default(now())
+}
+
+model Complaint {
+  id                String    @id @default(uuid())
+  title             String?
+  description       String
+  citizenId         String
+  citizenName       String?
+  district          String
+  policeStation     String?
+  status            String    @default("Pending")
+  category          String    @default("General")
+  isMinor           Boolean   @default(true)
+  landmark          String?
+  coordinates       Json?
+  evidenceUrl       String?
+  evidenceName      String?
+  evidenceType      String?
+  type              String?
+  location          String?
+  incidentTime      DateTime?
+  linkedFirId       String?
+  assignedOfficerId String?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+  updates           Json[]    @default([])
+}
+
+model Announcement {
+  id         String   @id @default(uuid())
+  title      String
+  message    String
+  district   String
+  policeId   String
+  policeName String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
+
+model SosAlert {
+  id          String   @id @default(uuid())
+  citizenId   String
+  citizenName String?
+  district    String
+  location    Json?
+  status      String   @default("Active")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}

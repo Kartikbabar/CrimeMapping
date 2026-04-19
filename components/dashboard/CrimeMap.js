@@ -1,10 +1,12 @@
 'use client';
-import { useState, useEffect } from 'react';
-import { MapContainer, TileLayer, CircleMarker, Popup, Tooltip, Polygon } from 'react-leaflet';
-import 'leaflet/dist/leaflet.css';
-
-// Fix for default markers in react-leaflet
+import React, { useState, useEffect, useRef } from 'react';
+import { MapContainer, TileLayer, CircleMarker, Popup, LayersControl, useMap } from 'react-leaflet';
 import L from 'leaflet';
+import 'leaflet/dist/leaflet.css';
+// Heatmap removed - using points only
+import { FIRService, CommunityAlertService, MAHARASHTRA_DISTRICTS } from '../../lib/firebase';
+
+// Fix for default markers
 delete L.Icon.Default.prototype._getIconUrl;
 L.Icon.Default.mergeOptions({
   iconRetinaUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-icon-2x.png',
@@ -12,558 +14,1002 @@ L.Icon.Default.mergeOptions({
   shadowUrl: 'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/images/marker-shadow.png',
 });
 
-export default function CrimeMap({ userRole }) {
-  const [selectedDistrict, setSelectedDistrict] = useState('all');
-  const [crimeType, setCrimeType] = useState('all');
-  const [timeRange, setTimeRange] = useState('30d');
+// Comprehensive Maharashtra crime data
+// Real-time data points only
 
-  // Maharashtra boundary coordinates (simplified)
-  const maharashtraBoundary = [
-    [21.1466, 79.0886], // Nagpur area
-    [20.5510, 78.8336],
-    [19.7515, 75.7139], // Central Maharashtra
-    [18.5204, 73.8567], // Pune
-    [17.6599, 73.8063], // West coast
-    [16.7050, 73.6866], // Konkan coast
-    [15.5998, 73.7970],
-    [15.8497, 74.4977],
-    [16.8516, 74.5811],
-    [17.6868, 75.9064], // Solapur
-    [19.0760, 72.8777], // Mumbai
-    [19.2183, 72.9781], // Thane
-    [20.0059, 73.7900], // Nashik
-    [21.1466, 79.0886]  // Back to Nagpur
-  ];
+// District-wise crime statistics
+const districtStats = {
+  'Mumbai': { total: 347, highRisk: 45, mediumRisk: 28, lowRisk: 12, trend: 'increasing' },
+  'Pune': { total: 295, highRisk: 32, mediumRisk: 35, lowRisk: 18, trend: 'stable' },
+  'Nagpur': { total: 128, highRisk: 15, mediumRisk: 22, lowRisk: 10, trend: 'increasing' },
+  'Thane': { total: 215, highRisk: 28, mediumRisk: 25, lowRisk: 12, trend: 'decreasing' },
+  'Nashik': { total: 142, highRisk: 18, mediumRisk: 20, lowRisk: 8, trend: 'stable' },
+  'Aurangabad': { total: 118, highRisk: 12, mediumRisk: 18, lowRisk: 6, trend: 'increasing' },
+};
 
-  // Maharashtra districts data with precise coordinates
-  const districts = [
-    { 
-      id: 'mumbai', 
-      name: 'Mumbai City', 
-      crimes: 347, 
-      risk: 'high', 
-      lat: 19.0760, 
-      lng: 72.8777,
-      population: '20.4M',
-      topCrimes: ['Theft', 'Robbery', 'Cyber Crime']
-    },
-    { 
-      id: 'thane', 
-      name: 'Thane', 
-      crimes: 189, 
-      risk: 'high', 
-      lat: 19.2183, 
-      lng: 72.9781,
-      population: '1.8M',
-      topCrimes: ['Burglary', 'Vehicle Theft', 'Assault']
-    },
-    { 
-      id: 'pune', 
-      name: 'Pune', 
-      crimes: 215, 
-      risk: 'medium', 
-      lat: 18.5204, 
-      lng: 73.8567,
-      population: '7.2M',
-      topCrimes: ['Vehicle Theft', 'Fraud', 'Domestic Violence']
-    },
-    { 
-      id: 'nagpur', 
-      name: 'Nagpur', 
-      crimes: 128, 
-      risk: 'medium', 
-      lat: 21.1458, 
-      lng: 79.0882,
-      population: '2.4M',
-      topCrimes: ['Assault', 'Theft', 'Burglary']
-    },
-    { 
-      id: 'nashik', 
-      name: 'Nashik', 
-      crimes: 95, 
-      risk: 'low', 
-      lat: 20.0059, 
-      lng: 73.7900,
-      population: '1.6M',
-      topCrimes: ['Theft', 'Fraud']
-    },
-    { 
-      id: 'aurangabad', 
-      name: 'Aurangabad', 
-      crimes: 87, 
-      risk: 'low', 
-      lat: 19.8762, 
-      lng: 75.3433,
-      population: '1.2M',
-      topCrimes: ['Burglary', 'Assault']
-    },
-    { 
-      id: 'solapur', 
-      name: 'Solapur', 
-      crimes: 76, 
-      risk: 'low', 
-      lat: 17.6599, 
-      lng: 75.9064,
-      population: '1.1M',
-      topCrimes: ['Theft', 'Domestic Violence']
-    },
-    { 
-      id: 'kolhapur', 
-      name: 'Kolhapur', 
-      crimes: 68, 
-      risk: 'low', 
-      lat: 16.7050, 
-      lng: 74.2433,
-      population: '0.9M',
-      topCrimes: ['Fraud', 'Vehicle Theft']
-    },
-    { 
-      id: 'ratnagiri', 
-      name: 'Ratnagiri', 
-      crimes: 45, 
-      risk: 'low', 
-      lat: 16.9944, 
-      lng: 73.3000,
-      population: '0.8M',
-      topCrimes: ['Theft', 'Fraud']
-    },
-    { 
-      id: 'amravati', 
-      name: 'Amravati', 
-      crimes: 52, 
-      risk: 'low', 
-      lat: 20.9374, 
-      lng: 77.7796,
-      population: '0.7M',
-      topCrimes: ['Burglary', 'Assault']
-    },
-    { 
-      id: 'latur', 
-      name: 'Latur', 
-      crimes: 48, 
-      risk: 'low', 
-      lat: 18.4088, 
-      lng: 76.5604,
-      population: '0.6M',
-      topCrimes: ['Theft', 'Fraud']
-    },
-    { 
-      id: 'jalna', 
-      name: 'Jalna', 
-      crimes: 42, 
-      risk: 'low', 
-      lat: 19.8348, 
-      lng: 75.8816,
-      population: '0.5M',
-      topCrimes: ['Domestic Violence', 'Theft']
+// Heatmap removed - using points only for better clarity
+
+// Map Controller
+function MapController({ center, zoom, points }) {
+  const map = useMap();
+  useEffect(() => {
+    if (points && points.length > 0) {
+      const bounds = L.latLngBounds(points.map(p => [p.lat, p.lng]));
+      map.fitBounds(bounds, { padding: [50, 50], maxZoom: 12 });
+    } else {
+      map.setView(center, zoom);
     }
-  ];
+  }, [points, center, zoom, map]);
+  return null;
+}
 
-  const crimeTypes = [
-    'Theft', 'Robbery', 'Assault', 'Burglary', 'Fraud', 
-    'Cyber Crime', 'Vehicle Theft', 'Domestic Violence'
-  ];
+function haversineDistance(lat1, lng1, lat2, lng2) {
+  const R = 6371; // km
+  const dLat = (lat2 - lat1) * Math.PI / 180;
+  const dLng = (lng2 - lng1) * Math.PI / 180;
+  const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return R * c;
+}
 
-  const getRiskColor = (risk) => {
-    switch (risk) {
-      case 'high': return '#ef4444';
-      case 'medium': return '#f59e0b';
-      case 'low': return '#10b981';
+const AdvancedCrimeMap = ({ userRole, userDistrict, userLocation = null }) => {
+  const defaultCenter = userLocation ? [userLocation.lat, userLocation.lng] : [19.6633, 76.7794];
+  const [viewport, setViewport] = useState({
+    center: defaultCenter,
+    zoom: userRole === 'citizen' && userLocation ? 12 : 7
+  });
+  const [liveCrimes, setLiveCrimes] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedView, setSelectedView] = useState('points'); // Default to points only
+  const [crimeFilter, setCrimeFilter] = useState('all');
+  const [timeFilter, setTimeFilter] = useState('all');
+  const [selectedCrime, setSelectedCrime] = useState(null);
+  const [areaReports, setAreaReports] = useState([]);
+  const [showCommunityReports, setShowCommunityReports] = useState(true);
+  const [nearbyOnly, setNearbyOnly] = useState(userRole === 'citizen');
+  const mapRef = useRef();
+  const mapInstanceRef = useRef();
+
+  useEffect(() => {
+    const district = userDistrict || 'Mumbai';
+    let unsub = null;
+    let unsubArea = null;
+
+    try {
+      unsub = userRole === 'citizen'
+        ? FIRService.subscribeToDistrictFIRs(district, (firs) => {
+          const formatted = firs.map(f => {
+            const lat = Number(f.coordinatesLat) || Number(f.coordinates?.lat) || Number(MAHARASHTRA_DISTRICTS[f.district]?.lat) || 19.0760;
+            const lng = Number(f.coordinatesLng) || Number(f.coordinates?.lng) || Number(MAHARASHTRA_DISTRICTS[f.district]?.lng) || 72.8777;
+            return {
+              id: f.id,
+              lat,
+              lng,
+              type: f.type || f.category || 'Unknown',
+              severity: f.priority === 'Critical' ? 'High' : f.priority || 'Medium',
+              district: f.district || '',
+              status: f.status || 'Pending',
+              date: f.registrationDate || f.createdAt || '',
+              intensity: f.priority === 'Critical' ? 1.0 : f.priority === 'High' ? 0.8 : 0.5
+            };
+          });
+          setLiveCrimes(formatted);
+          setLoading(false);
+        })
+        : FIRService.subscribeToFIRs((firs) => {
+          const formatted = firs.map(f => {
+            const lat = Number(f.coordinatesLat) || Number(f.coordinates?.lat) || Number(MAHARASHTRA_DISTRICTS[f.district]?.lat) || 19.0760;
+            const lng = Number(f.coordinatesLng) || Number(f.coordinates?.lng) || Number(MAHARASHTRA_DISTRICTS[f.district]?.lng) || 72.8777;
+            return {
+              id: f.id,
+              lat,
+              lng,
+              type: f.type || f.category || 'Unknown',
+              severity: f.priority === 'Critical' ? 'High' : f.priority || 'Medium',
+              district: f.district || '',
+              status: f.status || 'Pending',
+              date: f.registrationDate || f.createdAt || '',
+              intensity: f.priority === 'Critical' ? 1.0 : f.priority === 'High' ? 0.8 : 0.5
+            };
+          });
+          setLiveCrimes(formatted);
+          setLoading(false);
+        });
+
+      unsubArea = CommunityAlertService.subscribeToDistrictReports(district, (reports) => {
+        setAreaReports(reports);
+      });
+    } catch (error) {
+      console.error('CrimeMap subscription error:', error);
+    }
+
+    return () => {
+      if (unsub && typeof unsub === 'function') {
+        try {
+          unsub();
+        } catch (error) {
+          console.error('CrimeMap FIR unsubscribe error:', error);
+        }
+      }
+      if (unsubArea && typeof unsubArea === 'function') {
+        try {
+          unsubArea();
+        } catch (error) {
+          console.error('CrimeMap area reports unsubscribe error:', error);
+        }
+      }
+    };
+  }, [userRole, userDistrict]);
+
+  const handleMapReady = (map) => {
+    mapInstanceRef.current = map;
+  };
+
+  useEffect(() => {
+    if (userRole === 'citizen' && userLocation?.lat != null && userLocation?.lng != null) {
+      setViewport(prev => ({ ...prev, center: [userLocation.lat, userLocation.lng], zoom: 13 }));
+    }
+  }, [userRole, userLocation?.lat, userLocation?.lng]);
+
+  const handleZoomToCitizen = () => {
+    if (userLocation?.lat != null && userLocation?.lng != null) {
+      setNearbyOnly(true);
+      setViewport({
+        center: [userLocation.lat, userLocation.lng],
+        zoom: 14
+      });
+    }
+  };
+
+  const handleZoomOutState = () => {
+    const districtProfile = MAHARASHTRA_DISTRICTS[userDistrict || 'Mumbai'];
+    const center = districtProfile ? [districtProfile.lat, districtProfile.lng] : [19.6633, 76.7794];
+    setNearbyOnly(false);
+    setViewport({
+      center,
+      zoom: 7
+    });
+  };
+
+  // Filter crimes based on selections
+  const getFilteredCrimes = () => {
+    let filtered = [...liveCrimes];
+
+    if (crimeFilter !== 'all') {
+      filtered = filtered.filter(crime =>
+        String(crime.type || '').toLowerCase().includes(crimeFilter.toLowerCase())
+      );
+    }
+
+    if (timeFilter !== 'all') {
+      const now = new Date();
+      const filterDate = new Date();
+      if (timeFilter === '7days') filterDate.setDate(now.getDate() - 7);
+      else if (timeFilter === '30days') filterDate.setDate(now.getDate() - 30);
+      filtered = filtered.filter(crime => {
+        const crimeDate = crime.date ? new Date(crime.date) : null;
+        if (!crimeDate || isNaN(crimeDate.getTime())) return false;
+        return crimeDate >= filterDate;
+      });
+    }
+
+    if (userRole === 'police' && userDistrict) {
+      filtered = filtered.filter(crime => crime.district === userDistrict);
+    }
+
+    if (userRole === 'citizen' && userDistrict) {
+      filtered = filtered.filter(crime => crime.district === userDistrict);
+    }
+
+    // For citizens: when nearbyOnly is enabled, keep only crimes close to their live GPS
+    if (userRole === 'citizen' && userLocation && filtered.length > 0 && nearbyOnly) {
+      const MAX_DISTANCE_KM = 10; // "Nearby" radius
+      filtered = filtered
+        .filter(c => typeof c.lat === 'number' && typeof c.lng === 'number' && !Number.isNaN(c.lat) && !Number.isNaN(c.lng))
+        .map(c => ({
+          ...c,
+          _dist: haversineDistance(userLocation.lat, userLocation.lng, c.lat, c.lng)
+        }))
+        .filter(c => c._dist <= MAX_DISTANCE_KM)
+        .sort((a, b) => a._dist - b._dist)
+        .slice(0, 100)
+        .map(({ _dist, ...c }) => c);
+    }
+
+    return filtered;
+  };
+
+  const filteredCrimes = getFilteredCrimes();
+
+  const getSeverityColor = (severity) => {
+    switch (severity) {
+      case 'High': return '#ef4444';
+      case 'Medium': return '#f59e0b';
+      case 'Low': return '#10b981';
       default: return '#6b7280';
     }
   };
 
-  const getRadius = (crimeCount) => {
-    return Math.max(12, Math.min(35, crimeCount / 12));
+  const getStatusColor = (status) => {
+    switch (status) {
+      case 'Under Investigation': return '#ef4444';
+      case 'Case Filed': return '#f59e0b';
+      case 'Investigated': return '#3b82f6';
+      case 'Resolved': return '#10b981';
+      default: return '#6b7280';
+    }
   };
 
-  // Maharashtra center coordinates and bounds
-  const maharashtraCenter = [19.7515, 76.7139];
-  const mapZoom = 7;
+  const getRiskLevel = (district) => {
+    const stats = districtStats[district];
+    if (!stats) return 'low';
+
+    const riskScore = (stats.highRisk * 3 + stats.mediumRisk * 2 + stats.lowRisk) / stats.total;
+    if (riskScore > 2) return 'high';
+    if (riskScore > 1.5) return 'medium';
+    return 'low';
+  };
 
   return (
-    <div className="dashboard-card">
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem' }}>
-        <h2 style={{ fontSize: '1.5rem', fontWeight: '600' }}>Maharashtra Crime Heatmap</h2>
-        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center' }}>
-          <select 
-            value={selectedDistrict}
-            onChange={(e) => setSelectedDistrict(e.target.value)}
-            style={{ 
-              padding: '0.5rem 1rem', 
-              border: '1px solid #d1d5db', 
-              borderRadius: '0.375rem',
-              backgroundColor: 'white',
-              fontSize: '0.875rem'
-            }}
-          >
-            <option value="all">All Districts</option>
-            {districts.map(district => (
-              <option key={district.id} value={district.id}>{district.name}</option>
-            ))}
-          </select>
+    <div style={{
+      background: '#1e293b',
+      borderRadius: '1rem',
+      padding: '1.5rem',
+      boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.2)',
+      border: '1px solid #334155',
+      color: '#f8fafc'
+    }}>
+      {/* Header */}
+      <div style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        marginBottom: '1.5rem',
+        flexWrap: 'wrap',
+        gap: '1rem'
+      }}>
+        <div>
+          <h2 style={{
+            fontSize: '1.5rem',
+            fontWeight: '700',
+            color: '#f8fafc',
+            marginBottom: '0.5rem'
+          }}>
+            Crime Intelligence Map
+          </h2>
+          <p style={{
+            color: '#94a3b8',
+            fontSize: '0.9rem'
+          }}>
+            {userRole === 'police'
+              ? `Monitoring crime activity in ${userDistrict || 'your district'}`
+              : 'Public safety intelligence map'
+            }
+          </p>
+        </div>
 
-          <select 
-            value={crimeType}
-            onChange={(e) => setCrimeType(e.target.value)}
-            style={{ 
-              padding: '0.5rem 1rem', 
-              border: '1px solid #d1d5db', 
-              borderRadius: '0.375rem',
-              backgroundColor: 'white',
-              fontSize: '0.875rem'
+        <div style={{ display: 'flex', gap: '1rem', alignItems: 'center', flexWrap: 'wrap' }}>
+
+          {/* Crime Type Filter */}
+          <select
+            value={crimeFilter}
+            onChange={(e) => setCrimeFilter(e.target.value)}
+            style={{
+              padding: '0.5rem 1rem',
+              borderRadius: '0.5rem',
+              border: '1px solid #334155',
+              backgroundColor: '#0f172a',
+              color: '#f1f5f9',
+              fontSize: '0.85rem',
+              fontWeight: '500'
             }}
           >
             <option value="all">All Crime Types</option>
-            {crimeTypes.map(type => (
-              <option key={type} value={type}>{type}</option>
-            ))}
+            <option value="theft">Theft & Robbery</option>
+            <option value="assault">Assault & Violence</option>
+            <option value="cyber">Cyber Crime</option>
+            <option value="vehicle">Vehicle Theft</option>
+            <option value="burglary">Burglary</option>
+            <option value="fraud">Fraud</option>
           </select>
 
-          <select 
-            value={timeRange}
-            onChange={(e) => setTimeRange(e.target.value)}
-            style={{ 
-              padding: '0.5rem 1rem', 
-              border: '1px solid #d1d5db', 
-              borderRadius: '0.375rem',
-              backgroundColor: 'white',
-              fontSize: '0.875rem'
+          {/* Time Filter */}
+          <select
+            value={timeFilter}
+            onChange={(e) => setTimeFilter(e.target.value)}
+            style={{
+              padding: '0.5rem 1rem',
+              borderRadius: '0.5rem',
+              border: '1px solid #334155',
+              backgroundColor: '#0f172a',
+              color: '#f1f5f9',
+              fontSize: '0.85rem',
+              fontWeight: '500'
             }}
           >
-            <option value="7d">Last 7 Days</option>
-            <option value="30d">Last 30 Days</option>
-            <option value="90d">Last 90 Days</option>
+            <option value="all">All Time</option>
+            <option value="7days">Last 7 Days</option>
+            <option value="30days">Last 30 Days</option>
           </select>
+
+          {/* Citizen zoom controls */}
+          {userRole === 'citizen' && (
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              <button
+                type="button"
+                onClick={handleZoomToCitizen}
+                style={{
+                  padding: '0.5rem 0.9rem',
+                  borderRadius: '0.5rem',
+                  border: '1px solid #22c55e',
+                  backgroundColor: nearbyOnly ? '#22c55e' : 'transparent',
+                  color: nearbyOnly ? '#0f172a' : '#bbf7d0',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                My Area Only
+              </button>
+              <button
+                type="button"
+                onClick={handleZoomOutState}
+                style={{
+                  padding: '0.5rem 0.9rem',
+                  borderRadius: '0.5rem',
+                  border: '1px solid #38bdf8',
+                  backgroundColor: !nearbyOnly ? '#38bdf8' : 'transparent',
+                  color: !nearbyOnly ? '#0f172a' : '#e0f2fe',
+                  fontSize: '0.8rem',
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                Zoom Out – State View
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* Leaflet Map Container */}
-      <div style={{ 
+      {/* Map Container */}
+      <div style={{
         height: '600px',
-        borderRadius: '0.75rem',
-        marginBottom: '2rem',
+        borderRadius: '12px',
         overflow: 'hidden',
-        border: '2px solid #e2e8f0',
+        border: '1px solid #334155',
         position: 'relative'
       }}>
         <MapContainer
-          center={maharashtraCenter}
-          zoom={mapZoom}
+          center={viewport.center}
+          zoom={viewport.zoom}
           style={{ height: '100%', width: '100%' }}
           scrollWheelZoom={true}
-          minZoom={6}
-          maxZoom={10}
-          maxBounds={[
-            [15.0, 72.0], // Southwest corner
-            [22.0, 81.0]  // Northeast corner
-          ]}
-          maxBoundsViscosity={1.0}
+          ref={mapRef}
+          whenReady={({ target }) => handleMapReady(target)}
         >
-          {/* Light theme tile layer for better visibility */}
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-          
-          {/* Maharashtra State Boundary */}
-          <Polygon
-            positions={maharashtraBoundary}
-            pathOptions={{
-              fillColor: '#f0f9ff',
-              fillOpacity: 0.2,
-              color: '#0ea5e9',
-              weight: 3,
-              opacity: 0.8
-            }}
-          >
-            <Popup>
-              <div style={{ textAlign: 'center' }}>
-                <h3 style={{ margin: '0 0 0.5rem 0', color: '#0ea5e9' }}>
-                  Maharashtra State
-                </h3>
-                <p style={{ margin: 0 }}>Total Population: ~120 Million</p>
-                <p style={{ margin: 0 }}>Area: 307,713 km²</p>
+          <MapController center={viewport.center} zoom={viewport.zoom} points={filteredCrimes} />
+
+          {/* Base Layers */}
+          <LayersControl position="topright">
+            <LayersControl.BaseLayer checked name="Tactical Dark Map">
+              <TileLayer
+                attribution='&copy; CARTO'
+                url="https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png"
+              />
+            </LayersControl.BaseLayer>
+            <LayersControl.BaseLayer name="Command Center Map">
+              <TileLayer
+                attribution='&copy; OpenStreetMap'
+                url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+              />
+            </LayersControl.BaseLayer>
+
+            {/* Heatmap removed - using points only */}
+
+            <LayersControl.Overlay checked name="Community Red Zones">
+              <div style={{ display: 'none' }}>
+                {/* Trigger for the circle markers below */}
               </div>
-            </Popup>
-          </Polygon>
-          
-          {/* Crime Heat Markers */}
-          {districts.map(district => (
+            </LayersControl.Overlay>
+
+            <LayersControl.Overlay name="Jurisdiction View">
+              {Object.entries(MAHARASHTRA_DISTRICTS).map(([name, data]) => (
+                <CircleMarker
+                  key={name}
+                  center={[data.lat, data.lng]}
+                  radius={50}
+                  color="#3b82f6"
+                  weight={1}
+                  fillOpacity={0.05}
+                >
+                  <Popup>
+                    <strong>Jurisdiction: {name} District</strong><br />
+                    Status: High Readiness
+                  </Popup>
+                </CircleMarker>
+              ))}
+            </LayersControl.Overlay>
+          </LayersControl>
+
+          {/* Crime Points - Always visible */}
+          {filteredCrimes.map((crime, index) => (
             <CircleMarker
-              key={district.id}
-              center={[district.lat, district.lng]}
-              radius={getRadius(district.crimes)}
-              fillColor={getRiskColor(district.risk)}
-              color={getRiskColor(district.risk)}
+              key={crime.id ?? `marker-${crime.lat}-${crime.lng}-${index}`}
+              center={[crime.lat, crime.lng]}
+              radius={8}
+              fillColor={getSeverityColor(crime.severity)}
+              color={getSeverityColor(crime.severity)}
               weight={2}
-              opacity={0.9}
-              fillOpacity={0.7}
+              opacity={0.8}
+              fillOpacity={0.6}
+              eventHandlers={{
+                click: () => setSelectedCrime(crime)
+              }}
             >
-              <Tooltip permanent direction="center" className="custom-tooltip">
-                <div style={{ 
-                  textAlign: 'center', 
-                  fontWeight: 'bold',
-                  color: '#1f2937',
-                  fontSize: '11px',
-                  textShadow: '1px 1px 2px white'
-                }}>
-                  {district.crimes}
-                </div>
-              </Tooltip>
-              
               <Popup>
-                <div style={{ minWidth: '220px' }}>
-                  <h3 style={{ 
-                    margin: '0 0 0.5rem 0', 
-                    color: getRiskColor(district.risk),
+                <div style={{ minWidth: '250px' }}>
+                  <h3 style={{
+                    margin: '0 0 0.5rem 0',
+                    color: getSeverityColor(crime.severity),
                     fontSize: '1.1rem',
-                    fontWeight: 'bold',
-                    textAlign: 'center'
+                    fontWeight: 'bold'
                   }}>
-                    {district.name} District
+                    {crime.type ?? 'Unknown'}
                   </h3>
-                  
-                  <div style={{ 
-                    backgroundColor: getRiskColor(district.risk) + '20',
-                    padding: '0.75rem',
-                    borderRadius: '0.5rem',
-                    marginBottom: '0.75rem'
+
+                  <div style={{ marginBottom: '0.5rem' }}>
+                    <strong>District:</strong> {crime.district ?? '—'}
+                  </div>
+
+                  <div style={{ marginBottom: '0.5rem' }}>
+                    <strong>Date:</strong> {crime.date ? (() => {
+                      const d = new Date(crime.date);
+                      return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-IN');
+                    })() : '—'}
+                  </div>
+
+                  <div style={{ marginBottom: '0.5rem' }}>
+                    <strong>Status:</strong>
+                    <span style={{
+                      marginLeft: '0.5rem',
+                      padding: '0.2rem 0.5rem',
+                      backgroundColor: getStatusColor(crime.status),
+                      color: 'white',
+                      borderRadius: '12px',
+                      fontSize: '0.75rem',
+                      fontWeight: '500'
+                    }}>
+                      {crime.status ?? '—'}
+                    </span>
+                  </div>
+
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center'
                   }}>
-                    <div style={{ textAlign: 'center' }}>
-                      <div style={{ 
-                        fontSize: '1.75rem', 
-                        fontWeight: 'bold',
-                        color: getRiskColor(district.risk),
-                        marginBottom: '0.25rem'
-                      }}>
-                        {district.crimes}
-                      </div>
-                      <div style={{ fontSize: '0.875rem', color: '#6b7280' }}>
-                        Crimes Reported (30 Days)
-                      </div>
-                    </div>
+                    <span style={{
+                      padding: '0.25rem 0.75rem',
+                      backgroundColor: getSeverityColor(crime.severity),
+                      color: 'white',
+                      borderRadius: '9999px',
+                      fontSize: '0.75rem',
+                      fontWeight: '500'
+                    }}>
+                      {crime.severity ?? 'Medium'} Risk
+                    </span>
                   </div>
-                  
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.5rem', marginBottom: '0.75rem' }}>
-                    <div>
-                      <strong>Risk Level:</strong>
-                    </div>
-                    <div>
-                      <span style={{ 
-                        padding: '0.25rem 0.5rem',
-                        backgroundColor: getRiskColor(district.risk),
-                        color: 'white',
-                        borderRadius: '9999px',
-                        fontSize: '0.75rem',
-                        fontWeight: 'bold'
-                      }}>
-                        {district.risk.toUpperCase()}
-                      </span>
-                    </div>
-                    
-                    <div>
-                      <strong>Population:</strong>
-                    </div>
-                    <div>{district.population}</div>
-                  </div>
-                  
-                  <div style={{ marginBottom: '0.75rem' }}>
-                    <strong style={{ display: 'block', marginBottom: '0.25rem' }}>Top Crime Types:</strong>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.25rem' }}>
-                      {district.topCrimes.map((crime, index) => (
-                        <span 
-                          key={index}
-                          style={{
-                            padding: '0.2rem 0.5rem',
-                            backgroundColor: '#f3f4f6',
-                            color: '#374151',
-                            borderRadius: '0.25rem',
-                            fontSize: '0.75rem',
-                            border: '1px solid #e5e7eb'
-                          }}
-                        >
-                          {crime}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                  
-                  {userRole === 'police' && (
-                    <div style={{ display: 'flex', gap: '0.5rem' }}>
-                      <button style={{
-                        flex: 1,
-                        padding: '0.5rem',
-                        backgroundColor: '#3b82f6',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '0.375rem',
-                        cursor: 'pointer',
-                        fontSize: '0.875rem',
-                        fontWeight: '500'
-                      }}>
-                        View Report
-                      </button>
-                      <button style={{
-                        padding: '0.5rem',
-                        backgroundColor: '#10b981',
-                        color: 'white',
-                        border: 'none',
-                        borderRadius: '0.375rem',
-                        cursor: 'pointer',
-                        fontSize: '0.875rem',
-                        fontWeight: '500'
-                      }}>
-                        Patrol
-                      </button>
-                    </div>
-                  )}
                 </div>
               </Popup>
             </CircleMarker>
           ))}
+
+          {/* Community Reported Red Zones */}
+          {showCommunityReports && areaReports.map(report => (
+            <CircleMarker
+              key={report.id}
+              center={[report.lat || 19.0760, report.lng || 72.8777]}
+              radius={12}
+              fillColor="#f59e0b"
+              color="#f59e0b"
+              weight={1}
+              opacity={0.4}
+              fillOpacity={0.2}
+            >
+              <Popup>
+                <div style={{ minWidth: '200px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.5rem' }}>
+                    <span style={{ fontSize: '1.2rem' }}>⚠️</span>
+                    <strong style={{ color: '#f59e0b' }}>COMMUNITY CONCERN</strong>
+                  </div>
+                  <div style={{ fontSize: '1rem', fontWeight: '800', marginBottom: '0.25rem' }}>{report.type}</div>
+                  <div style={{ fontSize: '0.8rem', color: '#64748b', marginBottom: '0.75rem' }}> Landmark: {report.location}</div>
+                  <div style={{ fontSize: '0.85rem', color: '#475569', fontStyle: 'italic', background: '#f8fafc', padding: '0.5rem', borderRadius: '4px' }}>
+                    "{report.description}"
+                  </div>
+                  <div style={{ marginTop: '0.75rem', fontSize: '0.7rem', color: '#94a3b8' }}>
+                    Reported by: {report.userName}
+                  </div>
+                </div>
+              </Popup>
+            </CircleMarker>
+          ))}
+
+          {/* Citizen's current location marker */}
+          {userRole === 'citizen' && userLocation?.lat != null && userLocation?.lng != null && (
+            <CircleMarker
+              center={[userLocation.lat, userLocation.lng]}
+              radius={10}
+              fillColor="#22c55e"
+              color="#22c55e"
+              weight={2}
+              opacity={0.9}
+              fillOpacity={0.4}
+            >
+              <Popup>
+                <div style={{ fontSize: '0.85rem' }}>
+                  <strong>Your Current Location</strong>
+                  <div>Crimes shown are closest to this point.</div>
+                </div>
+              </Popup>
+            </CircleMarker>
+          )}
         </MapContainer>
 
         {/* Legend */}
         <div style={{
           position: 'absolute',
-          bottom: '1rem',
-          left: '1rem',
-          backgroundColor: 'rgba(255, 255, 255, 0.95)',
+          bottom: '20px',
+          left: '20px',
+          backgroundColor: 'rgba(15, 23, 42, 0.9)',
+          backdropFilter: 'blur(10px)',
           padding: '1rem',
           borderRadius: '0.5rem',
-          boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)',
-          border: '1px solid #e5e7eb',
+          boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.3)',
+          border: '1px solid #334155',
           zIndex: 1000,
-          minWidth: '220px'
+          minWidth: '200px'
         }}>
-          <h3 style={{ 
-            marginBottom: '0.75rem', 
-            fontSize: '1rem', 
+          <h4 style={{
+            marginBottom: '0.5rem',
+            fontSize: '0.9rem',
             fontWeight: '600',
-            color: '#1f2937'
+            color: '#f8fafc',
+            textTransform: 'uppercase',
+            letterSpacing: '0.5px'
           }}>
-            Maharashtra Crime Heatmap
-          </h3>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.875rem' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <div style={{ 
-                width: '16px', 
-                height: '16px', 
-                backgroundColor: '#ef4444', 
-                borderRadius: '50%',
-                border: '2px solid white',
-                boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
-              }}></div>
-              <div>
-                <div style={{ fontWeight: '500' }}>High Risk</div>
-                <div style={{ fontSize: '0.75rem', color: '#6b7280' }}>200+ crimes</div>
-              </div>
+            Crime Severity
+          </h4>
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '6px', fontSize: '12px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ width: '12px', height: '12px', backgroundColor: '#ef4444', borderRadius: '50%' }}></div>
+              <span>High Risk</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <div style={{ 
-                width: '16px', 
-                height: '16px', 
-                backgroundColor: '#f59e0b', 
-                borderRadius: '50%',
-                border: '2px solid white',
-                boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
-              }}></div>
-              <div>
-                <div style={{ fontWeight: '500' }}>Medium Risk</div>
-                <div style={{ fontSize: '0.75rem', color: '#6b7280' }}>100-199 crimes</div>
-              </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ width: '12px', height: '12px', backgroundColor: '#f59e0b', borderRadius: '50%' }}></div>
+              <span>Medium Risk</span>
             </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <div style={{ 
-                width: '16px', 
-                height: '16px', 
-                backgroundColor: '#10b981', 
-                borderRadius: '50%',
-                border: '2px solid white',
-                boxShadow: '0 2px 4px rgba(0,0,0,0.2)'
-              }}></div>
-              <div>
-                <div style={{ fontWeight: '500' }}>Low Risk</div>
-                <div style={{ fontSize: '0.75rem', color: '#6b7280' }}>0-99 crimes</div>
-              </div>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <div style={{ width: '12px', height: '12px', backgroundColor: '#10b981', borderRadius: '50%' }}></div>
+              <span>Low Risk</span>
             </div>
-          </div>
-          <div style={{ 
-            marginTop: '0.75rem', 
-            paddingTop: '0.75rem', 
-            borderTop: '1px solid #e5e7eb',
-            fontSize: '0.75rem',
-            color: '#6b7280'
-          }}>
-            <div>• Larger circles = more crimes</div>
-            <div>• Click districts for details</div>
           </div>
         </div>
 
-        {/* Maharashtra State Info */}
+        {/* Statistics Panel */}
         <div style={{
           position: 'absolute',
-          top: '1rem',
-          right: '1rem',
-          backgroundColor: 'rgba(255, 255, 255, 0.95)',
-          padding: '1rem',
+          top: '20px',
+          right: '20px',
+          backgroundColor: 'rgba(15, 23, 42, 0.9)',
+          backdropFilter: 'blur(10px)',
+          padding: '1.5rem',
           borderRadius: '0.5rem',
-          boxShadow: '0 4px 6px rgba(0, 0, 0, 0.1)',
-          border: '1px solid #e5e7eb',
-          fontSize: '0.875rem',
+          boxShadow: '0 4px 6px -1px rgba(0, 0, 0, 0.3)',
+          border: '1px solid #334155',
           zIndex: 1000,
-          maxWidth: '200px'
+          minWidth: '280px'
         }}>
-          <div style={{ fontWeight: '600', marginBottom: '0.5rem', color: '#1f2937' }}>Maharashtra State</div>
-          <div style={{ marginBottom: '0.25rem' }}>• 12 Districts Shown</div>
-          <div style={{ marginBottom: '0.25rem' }}>• Total Crimes: 1,394</div>
-          <div style={{ marginBottom: '0.25rem' }}>• Period: Last 30 Days</div>
-          <div>• Map restricted to state</div>
+          <h4 style={{
+            marginBottom: '1rem',
+            fontSize: '1rem',
+            fontWeight: '700',
+            color: '#f8fafc'
+          }}>
+            📊 Crime Statistics
+          </h4>
+
+          <div style={{ marginBottom: '1rem' }}>
+            <div style={{ fontSize: '14px', color: '#666', marginBottom: '0.25rem' }}>Total Crimes Displayed</div>
+            <div style={{ fontSize: '24px', fontWeight: 'bold', color: '#3b82f6' }}>
+              {filteredCrimes.length}
+            </div>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+            <div>
+              <div style={{ fontSize: '12px', color: '#666', marginBottom: '0.25rem' }}>High Risk</div>
+              <div style={{ fontSize: '16px', fontWeight: '600', color: '#ef4444' }}>
+                {filteredCrimes.filter(c => c.severity === 'High').length}
+              </div>
+            </div>
+            <div>
+              <div style={{ fontSize: '12px', color: '#666', marginBottom: '0.25rem' }}>Medium Risk</div>
+              <div style={{ fontSize: '16px', fontWeight: '600', color: '#f59e0b' }}>
+                {filteredCrimes.filter(c => c.severity === 'Medium').length}
+              </div>
+            </div>
+          </div>
+
+          {userRole !== 'police' && (
+            <div style={{
+              marginTop: '1rem',
+              paddingTop: '1rem',
+              borderTop: '1px solid #e5e7eb',
+              fontSize: '12px',
+              color: '#666'
+            }}>
+              <strong>Top Districts:</strong>
+              <div style={{ marginTop: '0.5rem' }}>
+                {Object.entries(districtStats)
+                  .sort(([, a], [, b]) => b.total - a.total)
+                  .slice(0, 3)
+                  .map(([district, stats]) => (
+                    <div key={district} style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.25rem' }}>
+                      <span>{district}</span>
+                      <span style={{
+                        color: getRiskLevel(district) === 'high' ? '#ef4444' :
+                          getRiskLevel(district) === 'medium' ? '#f59e0b' : '#10b981',
+                        fontWeight: '500'
+                      }}>
+                        {stats.total} crimes
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
-      {/* District Summary */}
-      <div style={{ marginBottom: '2rem' }}>
-        <h3 style={{ marginBottom: '1rem', fontSize: '1.25rem', fontWeight: '600' }}>
-          District Crime Summary
-        </h3>
-        <div style={{ 
-          display: 'grid',
-          gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
-          gap: '1rem'
+      {/* Quick Stats */}
+      <div style={{
+        display: 'grid',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+        gap: '1rem',
+        marginTop: '1.5rem'
+      }}>
+        <div style={{
+          backgroundColor: '#f0f9ff',
+          padding: '1.25rem',
+          borderRadius: '0.75rem',
+          textAlign: 'center',
+          border: '1px solid #bae6fd'
         }}>
-          {districts.slice(0, 6).map(district => (
-            <div 
-              key={district.id}
-              style={{
-                backgroundColor: 'white',
-                padding: '1rem',
-                borderRadius: '0.5rem',
-                border: `2px solid ${getRiskColor(district.risk)}`,
-                boxShadow: '0 2px 4px rgba(0,0,0,0.1)'
-              }}
-            >
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
-                <h4 style={{ fontWeight: '600', color: '#1f2937', fontSize: '1rem' }}>{district.name}</h4>
-                <span style={{ 
-                  padding: '0.25rem 0.5rem',
-                  backgroundColor: getRiskColor(district.risk),
-                  color: 'white',
-                  borderRadius: '9999px',
-                  fontSize: '0.75rem',
-                  fontWeight: '500'
-                }}>
-                  {district.crimes} crimes
-                </span>
-              </div>
-              <div style={{ fontSize: '0.875rem', color: '#6b7280' }}>
-                {district.topCrimes.join(', ')}
-              </div>
-            </div>
-          ))}
+          <div style={{ fontSize: '1.75rem', fontWeight: 'bold', color: '#0369a1', marginBottom: '0.5rem' }}>
+            {filteredCrimes.length}
+          </div>
+          <div style={{ fontSize: '0.875rem', color: '#0369a1', fontWeight: '500' }}>
+            Crimes Displayed
+          </div>
+        </div>
+
+        <div style={{
+          backgroundColor: '#fef2f2',
+          padding: '1.25rem',
+          borderRadius: '0.75rem',
+          textAlign: 'center',
+          border: '1px solid #fecaca'
+        }}>
+          <div style={{ fontSize: '1.75rem', fontWeight: 'bold', color: '#dc2626', marginBottom: '0.5rem' }}>
+            {filteredCrimes.filter(c => c.severity === 'High').length}
+          </div>
+          <div style={{ fontSize: '0.875rem', color: '#dc2626', fontWeight: '500' }}>
+            High Priority Cases
+          </div>
+        </div>
+
+        <div style={{
+          backgroundColor: '#fffbeb',
+          padding: '1.25rem',
+          borderRadius: '0.75rem',
+          textAlign: 'center',
+          border: '1px solid #fed7aa'
+        }}>
+          <div style={{ fontSize: '1.75rem', fontWeight: 'bold', color: '#d97706', marginBottom: '0.5rem' }}>
+            {Array.from(new Set(filteredCrimes.map(c => c.district).filter(Boolean))).length}
+          </div>
+          <div style={{ fontSize: '0.875rem', color: '#d97706', fontWeight: '500' }}>
+            Affected Districts
+          </div>
+        </div>
+
+        <div style={{
+          backgroundColor: '#f0fdf4',
+          padding: '1.25rem',
+          borderRadius: '0.75rem',
+          textAlign: 'center',
+          border: '1px solid #bbf7d0'
+        }}>
+          <div style={{ fontSize: '1.75rem', fontWeight: 'bold', color: '#059669', marginBottom: '0.5rem' }}>
+            {filteredCrimes.filter(c => c.status === 'Resolved').length}
+          </div>
+          <div style={{ fontSize: '0.875rem', color: '#059669', fontWeight: '500' }}>
+            Cases Resolved
+          </div>
         </div>
       </div>
+
+      {/* District Intelligence Panel */}
+      {userRole !== 'police' && (
+        <div style={{
+          marginTop: '2rem',
+          background: '#f8fafc',
+          borderRadius: '12px',
+          padding: '1.5rem',
+          border: '1px solid #e2e8f0'
+        }}>
+          <h3 style={{
+            fontSize: '1.25rem',
+            fontWeight: '600',
+            color: '#1e293b',
+            marginBottom: '1rem'
+          }}>
+            📈 District Crime Intelligence
+          </h3>
+
+          <div style={{
+            display: 'grid',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))',
+            gap: '1rem'
+          }}>
+            {Object.entries(districtStats)
+              .sort(([, a], [, b]) => b.total - a.total)
+              .slice(0, 4)
+              .map(([district, stats]) => (
+                <div key={district} style={{
+                  background: 'white',
+                  padding: '1rem',
+                  borderRadius: '8px',
+                  border: `2px solid ${getRiskLevel(district) === 'high' ? '#fecaca' :
+                    getRiskLevel(district) === 'medium' ? '#fed7aa' : '#bbf7d0'
+                    }`
+                }}>
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    marginBottom: '0.75rem'
+                  }}>
+                    <h4 style={{
+                      fontSize: '1rem',
+                      fontWeight: '600',
+                      color: '#1e293b',
+                      margin: 0
+                    }}>
+                      {district}
+                    </h4>
+                    <span style={{
+                      padding: '0.25rem 0.5rem',
+                      backgroundColor: getRiskLevel(district) === 'high' ? '#ef4444' :
+                        getRiskLevel(district) === 'medium' ? '#f59e0b' : '#10b981',
+                      color: 'white',
+                      borderRadius: '12px',
+                      fontSize: '0.75rem',
+                      fontWeight: '500'
+                    }}>
+                      {getRiskLevel(district).toUpperCase()} RISK
+                    </span>
+                  </div>
+
+                  <div style={{ fontSize: '1.5rem', fontWeight: 'bold', color: '#3b82f6', marginBottom: '0.5rem' }}>
+                    {stats.total} crimes
+                  </div>
+
+                  <div style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    fontSize: '0.875rem',
+                    color: '#64748b'
+                  }}>
+                    <span>🔴 {stats.highRisk} high</span>
+                    <span>🟡 {stats.mediumRisk} medium</span>
+                    <span>🟢 {stats.lowRisk} low</span>
+                  </div>
+
+                  <div style={{
+                    marginTop: '0.5rem',
+                    fontSize: '0.75rem',
+                    color: stats.trend === 'increasing' ? '#ef4444' :
+                      stats.trend === 'decreasing' ? '#10b981' : '#f59e0b',
+                    fontWeight: '500'
+                  }}>
+                    Trend: {stats.trend} {stats.trend === 'increasing' ? '📈' : stats.trend === 'decreasing' ? '📉' : '➡️'}
+                  </div>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+
+      {/* Crime Details Modal */}
+      {selectedCrime && (
+        <div style={{
+          position: 'fixed',
+          top: 0,
+          left: 0,
+          right: 0,
+          bottom: 0,
+          backgroundColor: 'rgba(0, 0, 0, 0.5)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          zIndex: 10000,
+          padding: '2rem'
+        }}>
+          <div style={{
+            background: 'white',
+            borderRadius: '1rem',
+            padding: '2rem',
+            maxWidth: '500px',
+            width: '100%',
+            maxHeight: '90vh',
+            overflow: 'auto',
+            border: '1px solid #e2e8f0',
+            boxShadow: '0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04)'
+          }}>
+            <div style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              marginBottom: '1.5rem'
+            }}>
+              <h3 style={{
+                fontSize: '1.5rem',
+                fontWeight: '600',
+                color: '#1e293b',
+                margin: 0
+              }}>
+                Crime Case Details
+              </h3>
+              <button
+                onClick={() => setSelectedCrime(null)}
+                style={{
+                  background: 'none',
+                  border: 'none',
+                  fontSize: '1.5rem',
+                  cursor: 'pointer',
+                  color: '#64748b'
+                }}
+              >
+                ✕
+              </button>
+            </div>
+
+            <div style={{ marginBottom: '1.5rem' }}>
+              <div style={{
+                display: 'inline-block',
+                padding: '0.5rem 1rem',
+                backgroundColor: getSeverityColor(selectedCrime.severity),
+                color: 'white',
+                borderRadius: '20px',
+                fontWeight: '600',
+                fontSize: '0.875rem'
+              }}>
+                {selectedCrime.type ?? 'Unknown'}
+              </div>
+            </div>
+
+            <div style={{
+              display: 'grid',
+              gap: '1rem',
+              marginBottom: '1.5rem'
+            }}>
+              <div>
+                <strong style={{ color: '#64748b' }}>District:</strong>
+                <div style={{ color: '#1e293b', marginTop: '0.25rem' }}>{selectedCrime.district ?? '—'}</div>
+              </div>
+
+              <div>
+                <strong style={{ color: '#64748b' }}>Date Reported:</strong>
+                <div style={{ color: '#1e293b', marginTop: '0.25rem' }}>
+                  {selectedCrime.date ? (() => {
+                    const d = new Date(selectedCrime.date);
+                    return isNaN(d.getTime()) ? '—' : d.toLocaleDateString('en-IN', {
+                      weekday: 'long',
+                      year: 'numeric',
+                      month: 'long',
+                      day: 'numeric'
+                    });
+                  })() : '—'}
+                </div>
+              </div>
+
+              <div>
+                <strong style={{ color: '#64748b' }}>Status:</strong>
+                <div style={{
+                  display: 'inline-block',
+                  marginTop: '0.25rem',
+                  padding: '0.25rem 0.75rem',
+                  backgroundColor: getStatusColor(selectedCrime.status),
+                  color: 'white',
+                  borderRadius: '12px',
+                  fontSize: '0.875rem',
+                  fontWeight: '500'
+                }}>
+                  {selectedCrime.status ?? '—'}
+                </div>
+              </div>
+
+              <div>
+                <strong style={{ color: '#64748b' }}>Risk Level:</strong>
+                <div style={{
+                  display: 'inline-block',
+                  marginTop: '0.25rem',
+                  padding: '0.25rem 0.75rem',
+                  backgroundColor: getSeverityColor(selectedCrime.severity),
+                  color: 'white',
+                  borderRadius: '12px',
+                  fontSize: '0.875rem',
+                  fontWeight: '500'
+                }}>
+                  {selectedCrime.severity ?? 'Medium'} Risk
+                </div>
+              </div>
+            </div>
+
+            {userRole === 'police' && (
+              <div style={{
+                padding: '1rem',
+                background: '#f0f9ff',
+                borderRadius: '8px',
+                border: '1px solid #bae6fd'
+              }}>
+                <h4 style={{ color: '#0369a1', marginBottom: '0.5rem' }}>Police Actions</h4>
+                <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <button style={{
+                    padding: '0.5rem 1rem',
+                    background: '#3b82f6',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '0.875rem'
+                  }}>
+                    Update Status
+                  </button>
+                  <button style={{
+                    padding: '0.5rem 1rem',
+                    background: '#ef4444',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '0.875rem'
+                  }}>
+                    Escalate Case
+                  </button>
+                  <button style={{
+                    padding: '0.5rem 1rem',
+                    background: '#10b981',
+                    color: 'white',
+                    border: 'none',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                    fontSize: '0.875rem'
+                  }}>
+                    Assign Officer
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
-}
+};
+
+export default AdvancedCrimeMap;
